@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF Stitcher — Exam Scanner</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    body { background: var(--color-bg, #f8fafc); }
+
+    /* ── Nav ── */
+    .st-nav { background: var(--color-surface, #fff);
+              border-bottom: 1px solid var(--color-border, #e5e7eb); }
+    .st-nav-inner { max-width: 820px; margin: 0 auto; padding: 14px 20px;
+                    display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .st-nav .logo { display: flex; align-items: center; gap: 9px;
+                    font-size: 1.1rem; font-weight: 700;
+                    color: var(--color-primary, #1f4e79); text-decoration: none; }
+    .st-nav .logo svg { flex-shrink: 0; }
+    .nav-sep { color: #d1d5db; font-size: 1.2rem; }
+    .nav-cur { font-weight: 600; color: #374151; font-size: .95rem; }
+    .nav-link { margin-left: auto; font-size: .88rem; color: #6b7280;
+                text-decoration: none; border: 1px solid #d1d5db;
+                border-radius: 6px; padding: .3rem .75rem; background: #fff; }
+    .nav-link:hover { background: #f3f4f6; color: #374151; }
+
+    /* ── Wrap ── */
+    .st-wrap { max-width: 820px; margin: 2rem auto; padding: 0 1.5rem 5rem; }
+    .st-head { margin-bottom: 1.5rem; }
+    .st-head h1 { font-size: 1.35rem; font-weight: 700; margin: 0 0 .25rem; }
+    .st-head p  { color: #6b7280; font-size: .93rem; margin: 0; }
+
+    /* ── Drop zone ── */
+    .drop-zone { border: 2.5px dashed #93c5fd; border-radius: 12px;
+                 background: #eff6ff; padding: 2.5rem 2rem;
+                 text-align: center; cursor: pointer; transition: all .2s;
+                 margin-bottom: 1.5rem; }
+    .drop-zone.over { border-color: #3b82f6; background: #dbeafe; }
+    .drop-zone svg  { color: #3b82f6; margin-bottom: .75rem; }
+    .drop-zone p    { margin: .3rem 0 0; color: #374151; font-size: .95rem; }
+    .drop-zone small { color: #6b7280; font-size: .82rem; }
+    #file-pick { display: none; }
+
+    /* ── File list ── */
+    .file-list { list-style: none; padding: 0; margin: 0 0 1.5rem; display: flex;
+                 flex-direction: column; gap: .5rem; }
+    .file-item { display: flex; align-items: center; gap: .65rem;
+                 background: #fff; border: 1.5px solid #e5e7eb; border-radius: 8px;
+                 padding: .55rem .75rem; font-size: .88rem;
+                 cursor: grab; user-select: none; transition: box-shadow .15s; }
+    .file-item:active { cursor: grabbing; }
+    .file-item.drag-over { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.2); }
+    .file-item.dragging  { opacity: .4; }
+    .drag-handle { color: #9ca3af; flex-shrink: 0; cursor: grab; }
+    .file-icon   { color: #ef4444; flex-shrink: 0; }
+    .file-name   { flex: 1; font-weight: 500; color: #111827;
+                   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .file-size   { color: #9ca3af; font-size: .78rem; flex-shrink: 0; }
+    .move-btns   { display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
+    .move-btn    { background: none; border: 1px solid #e5e7eb; border-radius: 4px;
+                   padding: 1px 5px; cursor: pointer; color: #6b7280; font-size: .7rem;
+                   line-height: 1.4; }
+    .move-btn:hover:not(:disabled) { background: #f3f4f6; color: #111827; }
+    .move-btn:disabled { opacity: .25; cursor: default; }
+    .remove-btn  { background: none; border: none; color: #9ca3af; cursor: pointer;
+                   padding: 3px 5px; border-radius: 4px; font-size: 1rem; line-height: 1; }
+    .remove-btn:hover { color: #ef4444; background: #fee2e2; }
+
+    /* ── Empty state ── */
+    .empty-hint { text-align: center; color: #9ca3af; font-size: .9rem;
+                  padding: 1.5rem 0; display: none; }
+
+    /* ── Actions ── */
+    .st-actions { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    .btn-stitch { background: #1f4e79; color: #fff; border: none; border-radius: 8px;
+                  padding: .7rem 1.6rem; font-size: .97rem; font-weight: 600;
+                  cursor: pointer; display: inline-flex; align-items: center; gap: .5rem; }
+    .btn-stitch:hover    { background: #163d5f; }
+    .btn-stitch:disabled { background: #93b8d6; cursor: not-allowed; }
+    .btn-clear  { background: #fff; color: #374151; border: 1.5px solid #d1d5db;
+                  border-radius: 8px; padding: .65rem 1.2rem; font-size: .93rem;
+                  font-weight: 500; cursor: pointer; }
+    .btn-clear:hover { background: #f3f4f6; }
+    .st-msg { font-size: .88rem; }
+    .st-msg.err { color: #b91c1c; }
+    .st-msg.ok  { color: #166534; }
+
+    /* ── Output filename ── */
+    .outname-row { display: flex; align-items: center; gap: .75rem;
+                   margin-bottom: 1.25rem; }
+    .outname-row label { font-size: .88rem; font-weight: 600; color: #374151;
+                         white-space: nowrap; }
+    .outname-inp { flex: 1; max-width: 340px; padding: .4rem .7rem;
+                   border: 1.5px solid #d1d5db; border-radius: 6px;
+                   font-size: .88rem; outline: none; }
+    .outname-inp:focus { border-color: #3b82f6; }
+
+    /* ── Drag-reorder ghost ── */
+    .file-item.ghost { border: 2px dashed #3b82f6; background: #eff6ff; opacity: .7; }
+  </style>
+</head>
+<body>
+
+<!-- Nav -->
+<nav class="st-nav">
+  <div class="st-nav-inner">
+    <a class="logo" href="/">
+      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+           stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <polyline points="14 2 14 8 20 8"/>
+        <line x1="16" y1="13" x2="8" y2="13"/>
+        <line x1="16" y1="17" x2="8" y2="17"/>
+        <polyline points="10 9 9 9 8 9"/>
+      </svg>
+      Exam Scanner
+    </a>
+    <span class="nav-sep">/</span>
+    <span class="nav-cur">PDF Stitcher</span>
+    <a href="/" class="nav-link">← Back to Scanner</a>
+  </div>
+</nav>
+
+<div class="st-wrap">
+
+  <div class="st-head">
+    <h1>PDF Stitcher</h1>
+    <p>Drag &amp; drop PDF files below, reorder them, then download the combined PDF.</p>
+  </div>
+
+  <!-- Drop zone -->
+  <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-pick').click()">
+    <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24"
+         fill="none" stroke="currentColor" stroke-width="1.5"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+      <polyline points="17 8 12 3 7 8"/>
+      <line x1="12" y1="3" x2="12" y2="15"/>
+    </svg>
+    <p><strong>Drop PDF files here</strong> or click to browse</p>
+    <small>Multiple files supported — add in any order and reorder below</small>
+  </div>
+  <input type="file" id="file-pick" accept="application/pdf" multiple>
+
+  <!-- File list -->
+  <ul class="file-list" id="file-list"></ul>
+  <p class="empty-hint" id="empty-hint">No files added yet.</p>
+
+  <!-- Output filename -->
+  <div class="outname-row">
+    <label for="out-name">Output filename:</label>
+    <input type="text" id="out-name" class="outname-inp"
+           value="stitched.pdf" spellcheck="false">
+  </div>
+
+  <!-- Actions -->
+  <div class="st-actions">
+    <button class="btn-stitch" id="btn-stitch" onclick="doStitch()" disabled>
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2.5"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+        <polyline points="7 10 12 15 17 10"/>
+        <line x1="12" y1="15" x2="12" y2="3"/>
+      </svg>
+      Download Stitched PDF
+    </button>
+    <button class="btn-clear" id="btn-clear" onclick="clearAll()">Clear all</button>
+    <span class="st-msg" id="st-msg"></span>
+  </div>
+
+</div><!-- /st-wrap -->
+
+<script>
+/* ── State ── */
+let files = [];   // Array of File objects in display order
+let dragSrcIdx = null;
+
+/* ── Drop zone ── */
+const zone = document.getElementById('drop-zone');
+zone.addEventListener('dragover',  e => { e.preventDefault(); zone.classList.add('over'); });
+zone.addEventListener('dragleave', () => zone.classList.remove('over'));
+zone.addEventListener('drop', e => {
+  e.preventDefault();
+  zone.classList.remove('over');
+  addFiles(e.dataTransfer.files);
+});
+
+document.getElementById('file-pick').addEventListener('change', e => {
+  addFiles(e.target.files);
+  e.target.value = '';   // allow re-selecting same file
+});
+
+function addFiles(fileList) {
+  const pdfs = Array.from(fileList).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  if (!pdfs.length) { showMsg('Only PDF files are supported.', 'err'); return; }
+  files.push(...pdfs);
+  showMsg('', '');
+  render();
+}
+
+/* ── Render list ── */
+function fmt(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(0) + ' KB';
+  return (bytes / 1048576).toFixed(1) + ' MB';
+}
+
+function render() {
+  const ul = document.getElementById('file-list');
+  const hint = document.getElementById('empty-hint');
+  const btn  = document.getElementById('btn-stitch');
+
+  ul.innerHTML = '';
+  if (!files.length) {
+    hint.style.display = 'block';
+    btn.disabled = true;
+    return;
+  }
+  hint.style.display = 'none';
+  btn.disabled = false;
+
+  files.forEach((f, i) => {
+    const li = document.createElement('li');
+    li.className = 'file-item';
+    li.draggable = true;
+    li.dataset.idx = i;
+
+    li.innerHTML = `
+      <span class="drag-handle" title="Drag to reorder">
+        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="2.5"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="8" y1="6"  x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
+          <line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6"  x2="3.01" y2="6"/>
+          <line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+        </svg>
+      </span>
+      <span class="file-icon">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+          <polyline points="14 2 14 8 20 8"/>
+        </svg>
+      </span>
+      <span class="file-name" title="${esc(f.name)}">${esc(f.name)}</span>
+      <span class="file-size">${fmt(f.size)}</span>
+      <span class="move-btns">
+        <button class="move-btn" title="Move up"   ${i === 0 ? 'disabled' : ''}
+                onclick="move(${i}, -1)">▲</button>
+        <button class="move-btn" title="Move down" ${i === files.length - 1 ? 'disabled' : ''}
+                onclick="move(${i}, +1)">▼</button>
+      </span>
+      <button class="remove-btn" title="Remove" onclick="remove(${i})">✕</button>
+    `;
+
+    // Drag-to-reorder events
+    li.addEventListener('dragstart', e => {
+      dragSrcIdx = i;
+      li.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      // Prevent file-drop zone from intercepting
+      e.dataTransfer.setData('text/plain', String(i));
+    });
+    li.addEventListener('dragend', () => {
+      li.classList.remove('dragging');
+      document.querySelectorAll('.file-item').forEach(el => el.classList.remove('drag-over'));
+    });
+    li.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.stopPropagation();   // don't bubble to drop-zone
+      e.dataTransfer.dropEffect = 'move';
+      document.querySelectorAll('.file-item').forEach(el => el.classList.remove('drag-over'));
+      li.classList.add('drag-over');
+    });
+    li.addEventListener('dragleave', () => li.classList.remove('drag-over'));
+    li.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      li.classList.remove('drag-over');
+      if (dragSrcIdx === null || dragSrcIdx === i) return;
+      const moved = files.splice(dragSrcIdx, 1)[0];
+      files.splice(i, 0, moved);
+      dragSrcIdx = null;
+      render();
+    });
+
+    ul.appendChild(li);
+  });
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function move(idx, delta) {
+  const newIdx = idx + delta;
+  if (newIdx < 0 || newIdx >= files.length) return;
+  const tmp = files[idx];
+  files[idx] = files[newIdx];
+  files[newIdx] = tmp;
+  render();
+}
+
+function remove(idx) {
+  files.splice(idx, 1);
+  render();
+}
+
+function clearAll() {
+  files = [];
+  showMsg('', '');
+  render();
+}
+
+/* ── Stitch & download ── */
+async function doStitch() {
+  if (!files.length) return;
+  const btn = document.getElementById('btn-stitch');
+  btn.disabled = true;
+  showMsg('Stitching…', '');
+
+  const form = new FormData();
+  files.forEach((f, i) => form.append('pdfs', f, f.name));
+
+  let outName = document.getElementById('out-name').value.trim() || 'stitched.pdf';
+  if (!outName.toLowerCase().endsWith('.pdf')) outName += '.pdf';
+  form.append('output_name', outName);
+
+  try {
+    const resp = await fetch('/stitch', { method: 'POST', body: form });
+    if (!resp.ok) {
+      let errText = 'Server error ' + resp.status;
+      try { const j = await resp.json(); errText = j.error || errText; } catch {}
+      showMsg(errText, 'err');
+      btn.disabled = false;
+      return;
+    }
+    // Trigger download via blob
+    const blob = await resp.blob();
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = outName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    showMsg('Download started!', 'ok');
+  } catch (err) {
+    showMsg('Network error: ' + err.message, 'err');
+  }
+  btn.disabled = false;
+}
+
+function showMsg(text, type) {
+  const el = document.getElementById('st-msg');
+  el.textContent = text;
+  el.className = 'st-msg' + (type ? ' ' + type : '');
+}
+</script>
+</body>
+</html>

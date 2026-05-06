@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Review Assignments — Exam Scanner</title>
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    body { background: var(--color-bg, #f8fafc); }
+    .rv-wrap  { max-width: 1140px; margin: 2rem auto; padding: 0 1.5rem 4rem; }
+    .rv-head  { margin-bottom: 1.25rem; }
+    .rv-head h2 { font-size: 1.35rem; font-weight: 700; margin: 0 0 .25rem; }
+    .rv-head p  { color: #6b7280; font-size: .93rem; margin: 0; }
+    .rv-stats { display: flex; gap: .75rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+    .rv-chip  { padding: .3rem .8rem; border-radius: 999px; font-size: .82rem; font-weight: 600; border: 1px solid transparent; }
+    .rv-chip-ok   { background: #dcfce7; border-color: #86efac; color: #14532d; }
+    .rv-chip-warn { background: #fef9c3; border-color: #fde047; color: #713f12; }
+    .rv-search { margin-bottom: 1rem; }
+    .rv-search input { padding: .4rem .75rem; border: 1.5px solid #d1d5db; border-radius: 7px;
+                        font-size: .9rem; width: min(340px,100%); outline: none; }
+    .rv-search input:focus { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+
+    /* Table */
+    .rv-table { width: 100%; border-collapse: collapse; font-size: .875rem; border: 1px solid #e5e7eb;
+                border-radius: 8px; overflow: hidden; }
+    .rv-table thead th { background: #1f4e79; color: #fff; padding: .6rem .75rem;
+                          text-align: left; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+    .rv-table tbody tr:nth-child(even) td { background: #f9fafb; }
+    .rv-table tbody tr:hover td        { background: #eff6ff; }
+    .rv-table td { padding: .5rem .75rem; border-bottom: 1px solid #e5e7eb; vertical-align: middle; }
+    .rv-table tbody tr:last-child td  { border-bottom: none; }
+    .row-needs td { background: #fffbeb !important; }
+    .row-needs:hover td { background: #fef3c7 !important; }
+    .row-skipped td { opacity: .4; }
+    .row-skipped .cand-inp { pointer-events: none; }
+
+    /* AI detected cell */
+    .ai-cell { font-size: .82rem; }
+    .ai-cell .ai-name { font-weight: 600; color: #111827; }
+    .ai-cell .ai-meta { color: #6b7280; margin-top: .15rem; }
+    .ai-cell .ai-meta span { display: inline-block; margin-right: .6rem; }
+    .ai-cell .ai-meta .lbl { color: #9ca3af; font-size: .75rem; }
+    .ai-none { color: #9ca3af; font-style: italic; }
+
+    /* Candidate input */
+    .cand-inp { width: 100%; max-width: 300px; padding: .32rem .6rem;
+                border: 1.5px solid #d1d5db; border-radius: 5px; font-size: .85rem; outline: none; }
+    .cand-inp:focus  { border-color: #3b82f6; }
+    .cand-inp.ok     { border-color: #22c55e; background: #f0fdf4; }
+    .cand-inp.needed { border-color: #f59e0b; background: #fffbeb; }
+
+    /* Confidence badges */
+    .cb { display: inline-block; padding: .1rem .45rem; border-radius: 4px; font-size: .75rem; font-weight: 700; }
+    .cb-ok   { background: #d1fae5; color: #064e3b; }
+    .cb-mid  { background: #fef3c7; color: #78350f; }
+    .cb-low  { background: #fee2e2; color: #7f1d1d; }
+
+    .skip-cb { width: 15px; height: 15px; cursor: pointer; accent-color: #ef4444; }
+    .merge-cb { width: 15px; height: 15px; cursor: pointer; accent-color: #7c3aed; }
+    .merge-row td { background: #f5f3ff !important; }
+    .merge-row:hover td { background: #ede9fe !important; }
+    .det-name { color: #6b7280; font-style: italic; }
+
+    /* Filename input */
+    .fname-inp { width: 100%; min-width: 160px; padding: .3rem .55rem;
+                 border: 1.5px solid #d1d5db; border-radius: 5px;
+                 font-size: .8rem; font-family: monospace; outline: none;
+                 background: #f9fafb; color: #374151; }
+    .fname-inp:focus   { border-color: #3b82f6; background: #fff; }
+    .fname-inp.changed { border-color: #f59e0b; background: #fffbeb; }
+
+    /* Actions bar */
+    .rv-actions { display: flex; align-items: center; gap: 1rem; padding: 1.25rem 0; flex-wrap: wrap; }
+    .rv-actions .rv-msg { font-size: .88rem; }
+    .rv-msg.err { color: #b91c1c; }
+    .rv-msg.ok  { color: #166534; }
+
+    /* Buttons (reuse app button base, override colours) */
+    .btn-confirm { background: #1f4e79; color: #fff; border: none; border-radius: 8px;
+                   padding: .65rem 1.5rem; font-size: .97rem; font-weight: 600;
+                   cursor: pointer; display: inline-flex; align-items: center; gap: .4rem; }
+    .btn-confirm:hover    { background: #163d5f; }
+    .btn-confirm:disabled { background: #93b8d6; cursor: not-allowed; }
+    .btn-back { color: #374151; text-decoration: none; padding: .65rem 1.1rem; font-size: .93rem;
+                border: 1.5px solid #d1d5db; border-radius: 8px; background: #fff; }
+    .btn-back:hover { background: #f3f4f6; }
+  </style>
+</head>
+<body>
+<div class="rv-wrap">
+
+  <div class="rv-head">
+    <h2>Review &amp; Confirm Script Assignments</h2>
+    <p>PDF: <strong>{{ pdf_filename }}</strong></p>
+  </div>
+
+  <div class="rv-stats">
+    <span class="rv-chip rv-chip-ok">{{ matches | length }} script(s)</span>
+    <span class="rv-chip {% if review_count > 0 %}rv-chip-warn{% else %}rv-chip-ok{% endif %}">
+      {{ review_count }} need assignment
+    </span>
+    {% if candidates %}
+    <span class="rv-chip rv-chip-ok">{{ candidates | length }} candidates loaded</span>
+    {% else %}
+    <span class="rv-chip rv-chip-warn">No candidate list — type names manually</span>
+    {% endif %}
+  </div>
+
+  {% if candidates %}
+  <div class="rv-search">
+    <input type="text" id="filter-input" placeholder="Filter candidate list (type to narrow options)…"
+           oninput="filterOpts(this.value)">
+  </div>
+  {% endif %}
+
+  <table class="rv-table" id="rv-table">
+    <thead>
+      <tr>
+        <th>#</th>
+        <th>Pages</th>
+        <th>AI Read from Cover Sheet</th>
+        <th>Assign Candidate</th>
+        <th>Filename</th>
+        <th>Conf.</th>
+        <th>Merge</th>
+        <th>Skip</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for m in matches %}
+      {% set needs = m.status in ['REVIEW_REQUIRED', 'UNMATCHED', 'NO_CANDIDATE_FILE', 'UNMATCHED_NO_CANDIDATE_ROW'] %}
+      {% set conf  = (m.match_confidence or 0) | float %}
+      {% set cur_num  = m.candidate_number or '' %}
+      {% set cur_name = m.full_name or '' %}
+      {% set init_val = (cur_name ~ ' (' ~ cur_num ~ ')') if (cur_name and cur_num) else cur_name %}
+      <tr data-idx="{{ m.student_index }}" class="{% if needs %}row-needs{% endif %}">
+        <td>{{ loop.index }}</td>
+        <td style="white-space:nowrap">p{{ (m.start_page or 0) + 1 }}–p{{ (m.end_page or 0) + 1 }}</td>
+        <td>
+          {% set ai_name = ((m.cs_forename or '') ~ ' ' ~ (m.cs_surname or '')) | trim %}
+          {% set ai_num  = m.cs_candidate_number or '' %}
+          {% set ai_form = m.cs_form or '' %}
+          {% if ai_name or ai_num %}
+          <div class="ai-cell">
+            {% if ai_name %}<div class="ai-name">{{ ai_name }}</div>{% endif %}
+            <div class="ai-meta">
+              {% if ai_num  %}<span><span class="lbl">Cand#&nbsp;</span>{{ ai_num }}</span>{% endif %}
+              {% if ai_form %}<span><span class="lbl">Form&nbsp;</span>{{ ai_form }}</span>{% endif %}
+              {% if not ai_num and not ai_form and m.detected_name %}
+              <span>{{ m.detected_name }}</span>
+              {% endif %}
+            </div>
+          </div>
+          {% elif m.detected_name %}
+          <div class="ai-cell"><div class="ai-name">{{ m.detected_name }}</div></div>
+          {% else %}
+          <span class="ai-none">not detected</span>
+          {% endif %}
+        </td>
+        <td>
+          <input type="text"
+                 class="cand-inp {% if cur_num %}ok{% else %}needed{% endif %}"
+                 list="cands-dl"
+                 value="{{ init_val }}"
+                 placeholder="Search name or number…"
+                 data-idx="{{ m.student_index }}"
+                 oninput="onInput(this)"
+                 onchange="onInput(this)">
+        </td>
+        <td>
+          <input type="text"
+                 class="fname-inp"
+                 value="{{ m.output_filename or '' }}"
+                 data-original="{{ m.output_filename or '' }}"
+                 data-idx="{{ m.student_index }}"
+                 placeholder="auto"
+                 oninput="onFnameInput(this)">
+        </td>
+        <td>
+          {% if conf >= 88 %}
+            <span class="cb cb-ok">{{ conf | int }}%</span>
+          {% elif conf > 0 %}
+            <span class="cb cb-mid">{{ conf | int }}%</span>
+          {% else %}
+            <span class="cb cb-low">—</span>
+          {% endif %}
+        </td>
+        <td>
+          <input type="checkbox" class="merge-cb" data-idx="{{ m.student_index }}"
+                 onchange="onMerge(this)" title="Select to merge with another script">
+        </td>
+        <td>
+          <input type="checkbox" class="skip-cb" data-idx="{{ m.student_index }}"
+                 onchange="onSkip(this)">
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <!-- Datalist of all candidates (shared) -->
+  <datalist id="cands-dl">
+    {% for c in candidates %}
+    <option value="{{ c.full_name }}{% if c.candidate_number %} ({{ c.candidate_number }}){% endif %}">
+    {% endfor %}
+  </datalist>
+
+  <div class="rv-actions">
+    <button class="btn-confirm" id="btn-confirm" onclick="confirmAndDownload()">
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+           fill="none" stroke="currentColor" stroke-width="2.5"
+           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      Confirm &amp; Download
+    </button>
+    <button class="btn-confirm" id="btn-merge"
+            onclick="mergeSelected()"
+            disabled
+            style="background:#7c3aed; opacity:.4; cursor:not-allowed;"
+            title="Select 2+ scripts to merge their pages into one PDF">
+      ⤢ Merge Selected
+    </button>
+    <a href="/?job={{ job_id }}" class="btn-back">← Back to Results</a>
+    <span class="rv-msg" id="rv-msg"></span>
+  </div>
+
+</div><!-- /rv-wrap -->
+
+<script>
+const JOB_ID = {{ job_id | tojson }};
+
+// Build array of all datalist options for filtering
+const allOpts = Array.from(document.querySelectorAll('#cands-dl option'))
+  .map(o => o.value);
+
+function extractNum(val) {
+  const m = String(val).match(/\((\w+)\)\s*$/);
+  return m ? m[1] : '';
+}
+
+function onInput(el) {
+  const val = el.value.trim();
+  const num = extractNum(val);
+  el.classList.toggle('ok',     !!num);
+  el.classList.toggle('needed', !num && val.length === 0);
+}
+
+function onFnameInput(el) {
+  el.classList.toggle('changed', el.value.trim() !== el.dataset.original);
+}
+
+function onSkip(cb) {
+  const row = cb.closest('tr');
+  row.classList.toggle('row-skipped', cb.checked);
+  const inp = row.querySelector('.cand-inp');
+  if (inp) inp.disabled = cb.checked;
+}
+
+// ── Merge logic ───────────────────────────────────────────────────────────────
+// _mergeGroups: array of arrays of student_index values that should be merged,
+// e.g. [[0, 3], [5, 7]].  Built up as user clicks "Merge Selected".
+const _mergeGroups = [];
+// Track which student_index values are already in a group (frozen/committed)
+const _mergedIndices = new Set();
+
+function onMerge(cb) {
+  const btnMerge = document.getElementById('btn-merge');
+  const checked = Array.from(document.querySelectorAll('.merge-cb:checked'));
+  const enabled = checked.length >= 2;
+  btnMerge.disabled = !enabled;
+  btnMerge.style.opacity = enabled ? '1' : '.4';
+  btnMerge.style.cursor  = enabled ? 'pointer' : 'not-allowed';
+}
+
+function mergeSelected() {
+  const checked = Array.from(document.querySelectorAll('.merge-cb:checked'));
+  if (checked.length < 2) return;
+  const group = checked.map(cb => parseInt(cb.dataset.idx, 10));
+  _mergeGroups.push(group);
+  group.forEach(idx => _mergedIndices.add(idx));
+
+  // Visual feedback: highlight rows in the group, uncheck merge boxes
+  checked.forEach((cb, i) => {
+    const row = cb.closest('tr');
+    row.classList.add('merge-row');
+    const label = i === 0 ? ' ★ primary' : ' → merged into #' + (group[0] + 1);
+    const pages = row.querySelector('td:nth-child(2)');
+    if (pages && !pages.dataset.mergeOrig) {
+      pages.dataset.mergeOrig = pages.textContent;
+      pages.innerHTML += `<br><span style="color:#7c3aed;font-size:.75rem;font-weight:600">${label}</span>`;
+    }
+    cb.checked  = false;
+    cb.disabled = true;
+  });
+
+  // Reset button
+  const btnMerge = document.getElementById('btn-merge');
+  btnMerge.disabled = true;
+  btnMerge.style.opacity = '.4';
+  btnMerge.style.cursor  = 'not-allowed';
+
+  const msg = document.getElementById('rv-msg');
+  msg.className  = 'rv-msg ok';
+  msg.textContent = `Merge group added (${group.length} scripts). Confirm & Download to apply.`;
+}
+
+// Filter the global datalist based on the search bar
+function filterOpts(q) {
+  const dl  = document.getElementById('cands-dl');
+  const low = q.trim().toLowerCase();
+  // Replace datalist options with filtered subset
+  dl.innerHTML = (low
+    ? allOpts.filter(v => v.toLowerCase().includes(low))
+    : allOpts
+  ).map(v => `<option value="${v.replace(/"/g, '&quot;')}">`).join('');
+}
+
+async function confirmAndDownload() {
+  const btn = document.getElementById('btn-confirm');
+  const msg = document.getElementById('rv-msg');
+  btn.disabled = true;
+  msg.className = 'rv-msg';
+  msg.textContent = 'Applying corrections and rebuilding ZIP…';
+
+  const corrections = [];
+  document.querySelectorAll('#rv-table tbody tr').forEach(row => {
+    const idx  = parseInt(row.dataset.idx, 10);
+    const skip = row.querySelector('.skip-cb').checked;
+    if (skip) {
+      corrections.push({ student_index: idx, skip: true });
+      return;
+    }
+    const inp      = row.querySelector('.cand-inp');
+    const fnameInp = row.querySelector('.fname-inp');
+    const rawVal   = inp ? inp.value.trim() : '';
+    const candNum  = extractNum(rawVal);
+    const custom_filename = fnameInp ? fnameInp.value.trim() : '';
+    corrections.push({ student_index: idx, candidate_number: candNum, custom_filename });
+  });
+
+  try {
+    const resp = await fetch('/review/' + JOB_ID + '/apply', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ corrections, merge_groups: _mergeGroups }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      msg.className = 'rv-msg err';
+      msg.textContent = 'Error: ' + (data.error || resp.statusText);
+      btn.disabled = false;
+      return;
+    }
+    msg.className = 'rv-msg ok';
+    msg.textContent = 'Done! Download starting…';
+    setTimeout(() => { window.location.href = data.download_url; }, 300);
+  } catch (err) {
+    msg.className = 'rv-msg err';
+    msg.textContent = 'Network error: ' + err.message;
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
